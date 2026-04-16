@@ -1,0 +1,1004 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Revision Priority Scheduler</title>
+<style>
+:root {
+  --bg: #f5f7ff;
+  --surface: #ffffff;
+  --surface2: #eef0fb;
+  --border: #dde1f5;
+  --text: #1e2140;
+  --text2: #6470a8;
+  --accent: #4f6ef7;
+  --accent2: #7c3aed;
+  --danger: #ef4444;
+  --warn: #f59e0b;
+  --success: #10b981;
+  --info: #3b82f6;
+  --radius: 12px;
+  --shadow: 0 2px 14px rgba(79,110,247,0.08);
+  --shadow-lg: 0 8px 32px rgba(79,110,247,0.14);
+  --tr: 0.18s ease;
+  --q1: #fef2f2; --q1b: #ef4444; --q1t: #991b1b;
+  --q2: #fffbeb; --q2b: #f59e0b; --q2t: #92400e;
+  --q3: #f0fdf4; --q3b: #10b981; --q3t: #065f46;
+  --q4: #f8fafc; --q4b: #94a3b8; --q4t: #475569;
+}
+[data-theme="dark"] {
+  --bg: #0d0f1e;
+  --surface: #171a35;
+  --surface2: #1f2349;
+  --border: #2b3068;
+  --text: #e2e5f8;
+  --text2: #8892cc;
+  --accent: #6b84ff;
+  --accent2: #a78bfa;
+  --shadow: 0 2px 14px rgba(0,0,0,0.5);
+  --shadow-lg: 0 8px 32px rgba(0,0,0,0.6);
+  --q1: #3b0c0c; --q1b: #f87171; --q1t: #fca5a5;
+  --q2: #3b2100; --q2b: #fbbf24; --q2t: #fde68a;
+  --q3: #052e1a; --q3b: #34d399; --q3t: #6ee7b7;
+  --q4: #1e2535; --q4b: #94a3b8; --q4t: #cbd5e1;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;background:var(--bg);color:var(--text);min-height:100vh;transition:background var(--tr),color var(--tr)}
+/* PRINT */
+@media print{
+  header,nav,.no-print{display:none!important}
+  .page{display:block!important}
+  body{background:#fff;color:#000}
+  .card{box-shadow:none;border:1px solid #ddd;break-inside:avoid}
+  .cal-day{border:1px solid #ddd}
+}
+/* HEADER */
+header{background:var(--surface);border-bottom:1px solid var(--border);padding:0 20px;display:flex;align-items:center;justify-content:space-between;height:58px;position:sticky;top:0;z-index:200;box-shadow:var(--shadow)}
+.logo{display:flex;align-items:center;gap:10px;font-weight:800;font-size:1rem}
+.logo-icon{width:34px;height:34px;background:linear-gradient(135deg,var(--accent),var(--accent2));border-radius:9px;display:flex;align-items:center;justify-content:center;color:#fff;font-size:17px;flex-shrink:0}
+.logo-sub{font-size:0.72rem;color:var(--text2);font-weight:400}
+.h-actions{display:flex;align-items:center;gap:8px}
+/* NAV */
+nav{background:var(--surface);border-bottom:1px solid var(--border);display:flex;overflow-x:auto;padding:0 16px;scrollbar-width:none}
+nav::-webkit-scrollbar{display:none}
+nav button{background:none;border:none;cursor:pointer;padding:13px 16px;font-size:0.85rem;font-weight:600;color:var(--text2);border-bottom:2px solid transparent;white-space:nowrap;transition:color var(--tr),border-color var(--tr)}
+nav button.active{color:var(--accent);border-bottom-color:var(--accent)}
+nav button:hover:not(.active){color:var(--text)}
+/* LAYOUT */
+main{max-width:1120px;margin:0 auto;padding:22px 16px}
+.page{display:none}
+.page.active{display:block}
+/* CARD */
+.card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:20px;box-shadow:var(--shadow);margin-bottom:16px}
+.card-title{font-weight:700;font-size:0.95rem;margin-bottom:14px;display:flex;align-items:center;gap:8px;color:var(--text)}
+/* GRID */
+.g2{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.g3{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+.g4{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+@media(max-width:720px){.g2,.g3,.g4{grid-template-columns:1fr 1fr}}
+@media(max-width:480px){.g2,.g3,.g4{grid-template-columns:1fr}}
+/* STAT CARD */
+.stat{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:16px;box-shadow:var(--shadow)}
+.stat-label{font-size:0.72rem;font-weight:600;color:var(--text2);text-transform:uppercase;letter-spacing:0.05em;margin-bottom:6px}
+.stat-val{font-size:1.9rem;font-weight:900;line-height:1}
+.stat-sub{font-size:0.74rem;color:var(--text2);margin-top:4px}
+/* BTN */
+button{cursor:pointer}
+.btn{display:inline-flex;align-items:center;gap:6px;padding:9px 16px;border-radius:8px;font-size:0.85rem;font-weight:700;border:none;transition:all var(--tr);font-family:inherit}
+.btn-primary{background:var(--accent);color:#fff}
+.btn-primary:hover{background:var(--accent2);transform:translateY(-1px);box-shadow:0 4px 14px rgba(79,110,247,0.35)}
+.btn-ghost{background:var(--surface2);color:var(--text);border:1px solid var(--border)}
+.btn-ghost:hover{background:var(--border)}
+.btn-danger{background:#fee2e2;color:var(--danger);border:1px solid #fecaca}
+.btn-danger:hover{background:var(--danger);color:#fff}
+.btn-sm{padding:6px 11px;font-size:0.78rem}
+.btn-icon{padding:8px;border-radius:8px;background:var(--surface2);border:1px solid var(--border);color:var(--text2);font-size:1rem;line-height:1}
+.btn-icon:hover{color:var(--accent)}
+/* FORM */
+.fg{margin-bottom:13px}
+label{display:block;font-size:0.8rem;font-weight:700;color:var(--text2);margin-bottom:5px}
+input,select,textarea{width:100%;padding:10px 12px;border:1.5px solid var(--border);border-radius:8px;font-size:0.875rem;background:var(--surface);color:var(--text);transition:border-color var(--tr),box-shadow var(--tr);font-family:inherit;outline:none}
+input:focus,select:focus,textarea:focus{border-color:var(--accent);box-shadow:0 0 0 3px rgba(79,110,247,0.12)}
+.form-row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+@media(max-width:540px){.form-row{grid-template-columns:1fr}}
+input[type=range]{padding:4px 0;height:auto;accent-color:var(--accent)}
+/* TABLE */
+.tbl-wrap{overflow-x:auto;border-radius:10px;border:1px solid var(--border)}
+table{width:100%;border-collapse:collapse;font-size:0.85rem}
+th{background:var(--surface2);padding:10px 13px;text-align:left;font-weight:700;font-size:0.75rem;color:var(--text2);text-transform:uppercase;letter-spacing:0.04em;white-space:nowrap}
+td{padding:11px 13px;border-top:1px solid var(--border);vertical-align:middle}
+tr:hover td{background:var(--surface2)}
+/* BADGE */
+.badge{display:inline-flex;align-items:center;padding:2px 8px;border-radius:99px;font-size:0.72rem;font-weight:700}
+/* PRIORITY STARS */
+.stars{color:#f59e0b;letter-spacing:-1px}
+/* DAYS PILL */
+.days-pill{display:inline-flex;align-items:center;padding:3px 10px;border-radius:99px;font-size:0.75rem;font-weight:800;white-space:nowrap}
+.days-critical{background:#fee2e2;color:#991b1b}
+.days-warn{background:#fffbeb;color:#92400e}
+.days-ok{background:#d1fae5;color:#065f46}
+.days-future{background:#eff6ff;color:#1e40af}
+[data-theme="dark"] .days-critical{background:#450a0a;color:#fca5a5}
+[data-theme="dark"] .days-warn{background:#451a00;color:#fde68a}
+[data-theme="dark"] .days-ok{background:#022c22;color:#6ee7b7}
+[data-theme="dark"] .days-future{background:#1e3a8a30;color:#93c5fd}
+/* PROGRESS BAR */
+.pb-wrap{margin-bottom:10px}
+.pb-label{display:flex;justify-content:space-between;font-size:0.8rem;margin-bottom:3px}
+.pb-track{background:var(--surface2);border-radius:99px;height:8px;overflow:hidden}
+.pb-fill{height:100%;border-radius:99px;background:linear-gradient(90deg,var(--accent),var(--accent2));transition:width 0.6s ease}
+.pb-fill.warn{background:linear-gradient(90deg,#f59e0b,#ef4444)}
+.pb-fill.ok{background:linear-gradient(90deg,#10b981,#34d399)}
+/* MATRIX */
+.matrix-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.matrix-q{border-radius:12px;padding:14px;min-height:160px;border:1.5px solid transparent}
+.q1{background:var(--q1);border-color:var(--q1b)}
+.q2{background:var(--q2);border-color:var(--q2b)}
+.q3{background:var(--q3);border-color:var(--q3b)}
+.q4{background:var(--q4);border-color:var(--q4b)}
+.q-header{display:flex;align-items:center;gap:6px;margin-bottom:10px;font-weight:800;font-size:0.82rem}
+.q-dot{width:10px;height:10px;border-radius:50%}
+.q1 .q-header{color:var(--q1t)}
+.q2 .q-header{color:var(--q2t)}
+.q3 .q-header{color:var(--q3t)}
+.q4 .q-header{color:var(--q4t)}
+.q-item{display:flex;align-items:center;gap:7px;padding:6px 8px;border-radius:7px;background:rgba(255,255,255,0.55);margin-bottom:5px;font-size:0.8rem;font-weight:600}
+[data-theme="dark"] .q-item{background:rgba(0,0,0,0.25)}
+.q-item-name{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* CALENDAR */
+.cal-header{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin-bottom:4px}
+.cal-dname{text-align:center;font-size:0.72rem;font-weight:700;color:var(--text2);padding:4px}
+.cal-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}
+.cal-day{border-radius:8px;padding:6px;min-height:70px;background:var(--surface2);border:1px solid var(--border);position:relative;font-size:0.75rem}
+.cal-day.today{border-color:var(--accent);border-width:2px}
+.cal-day.other-month{opacity:0.4}
+.cal-date{font-weight:700;font-size:0.8rem;margin-bottom:3px}
+.cal-today-badge{position:absolute;top:4px;right:4px;width:6px;height:6px;border-radius:50%;background:var(--accent)}
+.cal-event{border-radius:4px;padding:2px 4px;margin-bottom:2px;font-size:0.68rem;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cal-exam{background:#fee2e2;color:#991b1b}
+.cal-study{background:#eff6ff;color:#1e40af}
+.cal-review{background:#f0fdf4;color:#065f46}
+[data-theme="dark"] .cal-exam{background:#450a0a;color:#fca5a5}
+[data-theme="dark"] .cal-study{background:#1e3a8a30;color:#93c5fd}
+[data-theme="dark"] .cal-review{background:#022c22;color:#6ee7b7}
+/* SCHEDULE */
+.sched-day{border-radius:10px;border:1px solid var(--border);padding:12px 14px;margin-bottom:10px;background:var(--surface)}
+.sched-date{font-weight:800;font-size:0.85rem;margin-bottom:8px;display:flex;align-items:center;gap:8px}
+.sched-task{display:flex;align-items:center;gap:10px;padding:7px 10px;border-radius:7px;margin-bottom:5px;font-size:0.82rem;border:1px solid var(--border);background:var(--surface2)}
+.sched-color{width:10px;height:10px;border-radius:50%;flex-shrink:0}
+.sched-sub{flex:1;font-weight:600}
+.sched-time{font-weight:800;color:var(--accent);white-space:nowrap}
+/* WARNING */
+.warn-card{border-radius:10px;border:1.5px solid #f59e0b;background:#fffbeb;padding:12px 14px;margin-bottom:8px;display:flex;gap:10px;align-items:flex-start}
+[data-theme="dark"] .warn-card{background:#451a0030;border-color:#fbbf24}
+.warn-icon{font-size:1.1rem;flex-shrink:0}
+.warn-text{font-size:0.83rem;font-weight:600;color:#92400e}
+[data-theme="dark"] .warn-text{color:#fde68a}
+.warn-sub{font-size:0.76rem;color:#a16207;margin-top:2px}
+[data-theme="dark"] .warn-sub{color:#fcd34d}
+/* MODAL */
+.overlay{display:none;position:fixed;inset:0;background:rgba(0,0,0,0.55);z-index:1000;align-items:center;justify-content:center;padding:16px}
+.overlay.open{display:flex}
+.modal{background:var(--surface);border-radius:16px;padding:26px;max-width:520px;width:100%;box-shadow:var(--shadow-lg);max-height:90vh;overflow-y:auto;animation:mIn 0.2s ease}
+@keyframes mIn{from{transform:scale(0.95);opacity:0}to{transform:scale(1);opacity:1}}
+.modal-hdr{display:flex;justify-content:space-between;align-items:center;margin-bottom:16px}
+.modal-title{font-weight:800;font-size:1.05rem}
+.modal-x{background:none;border:none;font-size:1.4rem;color:var(--text2);cursor:pointer;line-height:1}
+.modal-x:hover{color:var(--danger)}
+/* EMPTY */
+.empty{text-align:center;padding:44px 20px;color:var(--text2)}
+.empty-icon{font-size:2.4rem;margin-bottom:10px}
+.empty h3{font-weight:700;color:var(--text);margin-bottom:5px}
+/* TOAST */
+#toast{position:fixed;bottom:22px;right:22px;background:var(--surface);border:1px solid var(--border);box-shadow:var(--shadow-lg);border-radius:10px;padding:11px 17px;font-size:0.85rem;font-weight:600;z-index:9999;transform:translateY(70px);opacity:0;transition:all 0.25s ease;display:flex;align-items:center;gap:8px}
+#toast.show{transform:translateY(0);opacity:1}
+#toast.success{border-left:3px solid var(--success)}
+#toast.error{border-left:3px solid var(--danger)}
+#toast.warn{border-left:3px solid var(--warn)}
+/* SECTION HDR */
+.sec-hdr{display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;flex-wrap:wrap;gap:8px}
+/* SUBJECT COLOR DOT */
+.sdot{width:10px;height:10px;border-radius:50%;flex-shrink:0;display:inline-block}
+/* MISC */
+.mt2{margin-top:8px}
+.mt3{margin-top:12px}
+.mt4{margin-top:16px}
+.gap2{gap:8px}
+.flex{display:flex}
+.items-c{align-items:center}
+.wrap{flex-wrap:wrap}
+.sep{border:none;border-top:1px solid var(--border);margin:14px 0}
+.sub-section{font-size:0.8rem;font-weight:700;color:var(--text2);text-transform:uppercase;letter-spacing:0.04em;margin-bottom:8px}
+.hour-badge{background:rgba(79,110,247,0.12);color:var(--accent);border-radius:6px;padding:2px 7px;font-size:0.75rem;font-weight:800}
+/* MATRIX AXIS LABELS */
+.matrix-wrap{position:relative}
+.axis-y{position:absolute;left:-28px;top:50%;transform:translateY(-50%) rotate(-90deg);font-size:0.7rem;color:var(--text2);font-weight:700;white-space:nowrap;letter-spacing:0.05em}
+.axis-x{text-align:center;font-size:0.7rem;color:var(--text2);font-weight:700;letter-spacing:0.05em;margin-top:8px}
+.axis-labels-top{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:4px}
+.axis-lbl{text-align:center;font-size:0.72rem;color:var(--text2);font-weight:700}
+/* CAL NAV */
+.cal-nav{display:flex;align-items:center;gap:12px;margin-bottom:14px}
+.cal-nav-title{font-weight:800;font-size:1rem;flex:1;text-align:center}
+/* CONFLICT */
+.conflict-badge{background:#fee2e2;color:#991b1b;border-radius:8px;padding:4px 9px;font-size:0.73rem;font-weight:700;display:inline-flex;align-items:center;gap:4px}
+[data-theme="dark"] .conflict-badge{background:#450a0a;color:#fca5a5}
+/* IMPORT/EXPORT */
+input[type=file]{display:none}
+/* WEEK PLAN TABLE */
+.week-plan td,.week-plan th{padding:8px 12px}
+.hour-cell{font-weight:800;color:var(--accent);text-align:center}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">
+    <div class="logo-icon">📅</div>
+    <div>
+      <div>Revision Scheduler</div>
+      <div class="logo-sub">Priority-based study planner</div>
+    </div>
+  </div>
+  <div class="h-actions">
+    <button class="btn-icon no-print" onclick="doPrint()" title="Print schedule">🖨️</button>
+    <button class="btn-icon no-print" onclick="doExport()" title="Export JSON">📤</button>
+    <button class="btn-icon no-print" onclick="document.getElementById('importFile').click()" title="Import JSON">📥</button>
+    <input type="file" id="importFile" accept=".json" onchange="doImport(event)">
+    <button class="btn-icon no-print" onclick="toggleTheme()" id="themeBtn">🌙</button>
+    <button class="btn btn-primary btn-sm no-print" onclick="openAddModal()">+ Add Exam</button>
+  </div>
+</header>
+
+<nav class="no-print">
+  <button class="active" onclick="showPage('dashboard',this)">📊 Overview</button>
+  <button onclick="showPage('matrix',this)">🎯 Priority Matrix</button>
+  <button onclick="showPage('schedule',this)">📋 Daily Schedule</button>
+  <button onclick="showPage('calendar',this)">📆 Calendar</button>
+  <button onclick="showPage('exams',this)">📝 Exams</button>
+</nav>
+
+<main>
+
+<!-- OVERVIEW -->
+<div class="page active" id="page-dashboard">
+  <div id="dash-warnings" style="margin-bottom:14px"></div>
+  <div class="g4" id="dash-stats" style="margin-bottom:16px"></div>
+  <div class="g2">
+    <div class="card">
+      <div class="card-title">📚 Subjects by Urgency</div>
+      <div id="urgency-bars"></div>
+    </div>
+    <div class="card">
+      <div class="card-title">⏱ Recommended Hours/Day</div>
+      <div id="hours-bars"></div>
+    </div>
+  </div>
+  <div class="card mt4">
+    <div class="card-title">📅 Upcoming Exams</div>
+    <div class="tbl-wrap">
+      <table>
+        <thead><tr><th>Subject</th><th>Date</th><th>Days Left</th><th>Priority</th><th>Rec. Hours/Day</th><th>Status</th></tr></thead>
+        <tbody id="dash-exam-table"></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<!-- PRIORITY MATRIX -->
+<div class="page" id="page-matrix">
+  <div class="card">
+    <div class="card-title">🎯 Eisenhower Priority Matrix</div>
+    <p style="font-size:0.82rem;color:var(--text2);margin-bottom:14px">Exams are plotted by urgency (days remaining) vs. importance (priority rating). Focus on Q1 first.</p>
+    <div style="padding-left:36px;padding-bottom:8px">
+      <div class="axis-labels-top">
+        <div class="axis-lbl">⬆ HIGH URGENCY (Soon)</div>
+        <div class="axis-lbl">⬆ HIGH URGENCY (Soon)</div>
+      </div>
+      <div style="position:relative">
+        <div class="axis-y">← LOW IMPORTANCE · HIGH IMPORTANCE →</div>
+        <div class="matrix-grid" id="matrix-grid"></div>
+      </div>
+      <div class="axis-x">⬇ LOW URGENCY (Later)</div>
+    </div>
+  </div>
+  <div class="card">
+    <div class="card-title">📋 Action Plan by Quadrant</div>
+    <div id="matrix-action-plan"></div>
+  </div>
+</div>
+
+<!-- DAILY SCHEDULE -->
+<div class="page" id="page-schedule">
+  <div class="card">
+    <div class="card-title">📋 Study Schedule</div>
+    <div class="flex items-c gap2 wrap mt2" style="margin-bottom:14px">
+      <div class="fg" style="margin:0;flex:1;min-width:160px">
+        <label>View</label>
+        <select id="schedView" onchange="renderSchedule()">
+          <option value="7">Next 7 Days</option>
+          <option value="14">Next 14 Days</option>
+          <option value="30">Next 30 Days</option>
+        </select>
+      </div>
+      <div class="fg" style="margin:0;flex:1;min-width:160px">
+        <label>Daily Study Hours Available</label>
+        <input type="range" id="dailyHours" min="1" max="12" value="4" oninput="updateHoursLabel();renderSchedule()">
+        <div style="display:flex;justify-content:space-between;font-size:0.72rem;color:var(--text2)"><span>1h</span><span id="hoursLabel" style="font-weight:700;color:var(--accent)">4h</span><span>12h</span></div>
+      </div>
+    </div>
+    <div id="schedule-area"></div>
+  </div>
+  <div class="card">
+    <div class="card-title">📊 Weekly Study Plan</div>
+    <div class="tbl-wrap">
+      <table class="week-plan">
+        <thead><tr><th>Subject</th><th>Rec. Hours/Week</th><th>Mon</th><th>Tue</th><th>Wed</th><th>Thu</th><th>Fri</th><th>Sat</th><th>Sun</th></tr></thead>
+        <tbody id="weekly-table"></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<!-- CALENDAR -->
+<div class="page" id="page-calendar">
+  <div class="card">
+    <div class="cal-nav">
+      <button class="btn-icon" onclick="calPrev()">◀</button>
+      <div class="cal-nav-title" id="calTitle"></div>
+      <button class="btn-icon" onclick="calNext()">▶</button>
+      <button class="btn btn-ghost btn-sm" onclick="calToday()">Today</button>
+    </div>
+    <div class="cal-header">
+      <div class="cal-dname">Sun</div><div class="cal-dname">Mon</div><div class="cal-dname">Tue</div>
+      <div class="cal-dname">Wed</div><div class="cal-dname">Thu</div><div class="cal-dname">Fri</div>
+      <div class="cal-dname">Sat</div>
+    </div>
+    <div class="cal-grid" id="calGrid"></div>
+    <div class="mt3 flex gap2 wrap" style="margin-top:14px">
+      <span class="cal-event cal-exam" style="border-radius:6px;padding:3px 8px">📝 Exam Day</span>
+      <span class="cal-event cal-study" style="border-radius:6px;padding:3px 8px">📖 Study Session</span>
+      <span class="cal-event cal-review" style="border-radius:6px;padding:3px 8px">🔁 Final Review</span>
+    </div>
+  </div>
+</div>
+
+<!-- EXAMS LIST -->
+<div class="page" id="page-exams">
+  <div class="sec-hdr">
+    <div style="font-weight:800;font-size:1.05rem">All Exams</div>
+    <button class="btn btn-primary btn-sm" onclick="openAddModal()">+ Add Exam</button>
+  </div>
+  <div class="tbl-wrap">
+    <table>
+      <thead><tr><th>Subject</th><th>Date</th><th>Days Left</th><th>Priority</th><th>Hours/Day</th><th>Notes</th><th></th></tr></thead>
+      <tbody id="exam-table"></tbody>
+    </table>
+  </div>
+  <div id="exam-empty" class="empty" style="display:none">
+    <div class="empty-icon">🎓</div>
+    <h3>No exams added yet</h3>
+    <p>Click "+ Add Exam" to get started</p>
+  </div>
+</div>
+
+</main>
+
+<!-- ADD/EDIT MODAL -->
+<div class="overlay" id="addModal">
+  <div class="modal">
+    <div class="modal-hdr">
+      <div class="modal-title" id="modalTitle">Add Exam</div>
+      <button class="modal-x" onclick="closeModal()">×</button>
+    </div>
+    <form id="examForm" onsubmit="saveExam(event)">
+      <input type="hidden" id="editId">
+      <div class="form-row">
+        <div class="fg">
+          <label>Subject / Exam Name *</label>
+          <input type="text" id="fName" required placeholder="e.g. AP Calculus, Chemistry Final">
+        </div>
+        <div class="fg">
+          <label>Exam Date *</label>
+          <input type="date" id="fDate" required>
+        </div>
+      </div>
+      <div class="fg">
+        <label>Priority / Importance: <span id="priLabel" style="color:var(--accent);font-weight:800">3 — Medium</span></label>
+        <input type="range" id="fPriority" min="1" max="5" value="3" oninput="updatePriLabel()">
+        <div style="display:flex;justify-content:space-between;font-size:0.7rem;color:var(--text2)">
+          <span>1 Low</span><span>2</span><span>3 Med</span><span>4</span><span>5 Critical</span>
+        </div>
+      </div>
+      <div class="form-row">
+        <div class="fg">
+          <label>Estimated Study Hours Needed</label>
+          <input type="number" id="fHours" min="1" max="200" value="20" placeholder="Total hours needed">
+        </div>
+        <div class="fg">
+          <label>Subject Color</label>
+          <input type="color" id="fColor" value="#4f6ef7" style="height:42px;padding:4px">
+        </div>
+      </div>
+      <div class="fg">
+        <label>Syllabus Topics / Notes</label>
+        <textarea id="fNotes" rows="2" placeholder="Key topics to cover..."></textarea>
+      </div>
+      <div style="display:flex;gap:10px;margin-top:4px">
+        <button type="submit" class="btn btn-primary" style="flex:1">💾 Save Exam</button>
+        <button type="button" class="btn btn-ghost" onclick="closeModal()">Cancel</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<script>
+// ===================================================
+// DATA & STORAGE
+// ===================================================
+let exams = [];
+let calYear, calMonth;
+
+const PRI_LABELS = ['','Low','Below Average','Medium','High','Critical'];
+const PRI_COLORS = ['','#10b981','#3b82f6','#f59e0b','#f97316','#ef4444'];
+const COLORS = ['#4f6ef7','#10b981','#f59e0b','#ef4444','#8b5cf6','#ec4899','#14b8a6','#f97316','#06b6d4','#6366f1'];
+
+function load(){
+  const raw = localStorage.getItem('rps_v1');
+  exams = raw ? JSON.parse(raw) : [];
+  const t = localStorage.getItem('rps_theme') || (window.matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light');
+  document.body.setAttribute('data-theme',t);
+  document.getElementById('themeBtn').textContent = t==='dark'?'☀️':'🌙';
+}
+function save(){
+  localStorage.setItem('rps_v1', JSON.stringify(exams));
+}
+function genId(){return Date.now().toString(36)+Math.random().toString(36).slice(2,6)}
+
+// ===================================================
+// HELPERS
+// ===================================================
+function today(){const d=new Date();d.setHours(0,0,0,0);return d}
+function daysLeft(dateStr){
+  const t=today();
+  const d=new Date(dateStr+'T00:00:00');
+  return Math.round((d-t)/(86400000));
+}
+function fmtDate(dateStr){
+  const d=new Date(dateStr+'T00:00:00');
+  return d.toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'});
+}
+function fmtDateShort(dateStr){
+  const d=new Date(dateStr+'T00:00:00');
+  return d.toLocaleDateString('en-US',{month:'short',day:'numeric'});
+}
+function daysPill(n){
+  if(n<0) return `<span class="days-pill days-critical">Passed</span>`;
+  if(n===0) return `<span class="days-pill days-critical">TODAY!</span>`;
+  if(n<=3) return `<span class="days-pill days-critical">⚠ ${n}d left</span>`;
+  if(n<=7) return `<span class="days-pill days-warn">🔥 ${n}d left</span>`;
+  if(n<=21) return `<span class="days-pill days-ok">${n}d left</span>`;
+  return `<span class="days-pill days-future">${n}d left</span>`;
+}
+function stars(n){return '★'.repeat(n)+'☆'.repeat(5-n)}
+function esc(s){if(!s)return'';return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')}
+function recHoursPerDay(exam){
+  const dl=daysLeft(exam.date);
+  if(dl<=0)return 0;
+  const needed=exam.hours||20;
+  return Math.min(Math.round((needed/dl)*10)/10, 8);
+}
+function urgencyScore(exam){
+  const dl=daysLeft(exam.date);
+  if(dl<=0)return 0;
+  if(dl<=3)return 5;
+  if(dl<=7)return 4;
+  if(dl<=14)return 3;
+  if(dl<=30)return 2;
+  return 1;
+}
+function colorFor(exam){return exam.color||COLORS[exams.indexOf(exam)%COLORS.length]}
+
+// ===================================================
+// THEME & NAV
+// ===================================================
+function toggleTheme(){
+  const dark=document.body.getAttribute('data-theme')==='dark';
+  document.body.setAttribute('data-theme',dark?'light':'dark');
+  document.getElementById('themeBtn').textContent=dark?'🌙':'☀️';
+  localStorage.setItem('rps_theme',dark?'light':'dark');
+}
+function showPage(name,btn){
+  document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));
+  document.querySelectorAll('nav button').forEach(b=>b.classList.remove('active'));
+  document.getElementById('page-'+name).classList.add('active');
+  if(btn) btn.classList.add('active');
+  if(name==='dashboard') renderDashboard();
+  if(name==='matrix') renderMatrix();
+  if(name==='schedule') renderSchedule();
+  if(name==='calendar') renderCalendar();
+  if(name==='exams') renderExams();
+}
+
+// ===================================================
+// MODAL
+// ===================================================
+function openAddModal(id){
+  document.getElementById('examForm').reset();
+  document.getElementById('editId').value='';
+  document.getElementById('modalTitle').textContent='Add Exam';
+  document.getElementById('fColor').value='#4f6ef7';
+  document.getElementById('fPriority').value=3;
+  updatePriLabel();
+  // default date to tomorrow
+  const tom=new Date(); tom.setDate(tom.getDate()+30);
+  document.getElementById('fDate').value=tom.toISOString().slice(0,10);
+  if(id){
+    const e=exams.find(x=>x.id===id);
+    if(!e)return;
+    document.getElementById('modalTitle').textContent='Edit Exam';
+    document.getElementById('editId').value=id;
+    document.getElementById('fName').value=e.name;
+    document.getElementById('fDate').value=e.date;
+    document.getElementById('fPriority').value=e.priority;
+    document.getElementById('fHours').value=e.hours||20;
+    document.getElementById('fColor').value=e.color||'#4f6ef7';
+    document.getElementById('fNotes').value=e.notes||'';
+    updatePriLabel();
+  }
+  document.getElementById('addModal').classList.add('open');
+}
+function closeModal(){document.getElementById('addModal').classList.remove('open')}
+function updatePriLabel(){
+  const v=document.getElementById('fPriority').value;
+  document.getElementById('priLabel').textContent=v+' — '+PRI_LABELS[v];
+}
+
+// ===================================================
+// SAVE / DELETE
+// ===================================================
+function saveExam(e){
+  e.preventDefault();
+  const id=document.getElementById('editId').value||genId();
+  const existing=exams.find(x=>x.id===id);
+  const exam={
+    id,
+    name:document.getElementById('fName').value.trim(),
+    date:document.getElementById('fDate').value,
+    priority:+document.getElementById('fPriority').value,
+    hours:+document.getElementById('fHours').value||20,
+    color:document.getElementById('fColor').value,
+    notes:document.getElementById('fNotes').value.trim(),
+    created:existing?existing.created:new Date().toISOString()
+  };
+  if(existing){exams[exams.indexOf(existing)]=exam;toast('✅ Exam updated!','success');}
+  else{exams.push(exam);toast('✅ Exam added!','success');}
+  save();
+  closeModal();
+  renderAll();
+}
+function deleteExam(id){
+  if(!confirm('Delete this exam?'))return;
+  exams=exams.filter(x=>x.id!==id);
+  save();renderAll();
+  toast('🗑 Deleted','error');
+}
+
+// ===================================================
+// RENDER ALL
+// ===================================================
+function renderAll(){
+  const active=document.querySelector('.page.active');
+  if(!active)return;
+  const id=active.id.replace('page-','');
+  if(id==='dashboard')renderDashboard();
+  if(id==='matrix')renderMatrix();
+  if(id==='schedule')renderSchedule();
+  if(id==='calendar')renderCalendar();
+  if(id==='exams')renderExams();
+}
+
+// ===================================================
+// DASHBOARD
+// ===================================================
+function renderDashboard(){
+  const upcoming=exams.filter(e=>daysLeft(e.date)>=0).sort((a,b)=>daysLeft(a.date)-daysLeft(b.date));
+  const passed=exams.filter(e=>daysLeft(e.date)<0).length;
+  const critical=exams.filter(e=>{const d=daysLeft(e.date);return d>=0&&d<=7}).length;
+  const totalHours=upcoming.reduce((s,e)=>s+(e.hours||20),0);
+
+  // Stats
+  document.getElementById('dash-stats').innerHTML=`
+    <div class="stat"><div class="stat-label">Total Exams</div><div class="stat-val" style="color:var(--accent)">${exams.length}</div><div class="stat-sub">${passed} passed</div></div>
+    <div class="stat"><div class="stat-label">Critical (≤7 days)</div><div class="stat-val" style="color:var(--danger)">${critical}</div><div class="stat-sub">need immediate focus</div></div>
+    <div class="stat"><div class="stat-label">Upcoming</div><div class="stat-val" style="color:var(--success)">${upcoming.length}</div><div class="stat-sub">exams ahead</div></div>
+    <div class="stat"><div class="stat-label">Total Study Hours</div><div class="stat-val" style="color:var(--warn)">${totalHours}</div><div class="stat-sub">hours needed</div></div>
+  `;
+
+  // Warnings
+  const warnings=detectConflicts();
+  const wEl=document.getElementById('dash-warnings');
+  if(warnings.length){
+    wEl.innerHTML=warnings.map(w=>`<div class="warn-card"><div class="warn-icon">⚠️</div><div><div class="warn-text">${esc(w.msg)}</div><div class="warn-sub">${esc(w.sub)}</div></div></div>`).join('');
+  } else {
+    wEl.innerHTML=upcoming.length?`<div class="warn-card" style="border-color:var(--success);background:#f0fdf4"><div class="warn-icon">✅</div><div><div class="warn-text" style="color:#065f46">No schedule conflicts detected</div><div class="warn-sub" style="color:#047857">Your exam timeline looks manageable</div></div></div>`:'';
+  }
+
+  // Urgency bars
+  const urgEl=document.getElementById('urgency-bars');
+  if(!upcoming.length){urgEl.innerHTML='<div class="empty"><div>No upcoming exams</div></div>';return;}
+  const maxU=Math.max(...upcoming.map(e=>urgencyScore(e)),1);
+  urgEl.innerHTML=upcoming.slice(0,8).map(e=>{
+    const u=urgencyScore(e);
+    const pct=Math.round(u/5*100);
+    return`<div class="pb-wrap">
+      <div class="pb-label"><span style="display:flex;align-items:center;gap:5px"><span class="sdot" style="background:${colorFor(e)}"></span>${esc(e.name)}</span><span>${daysPill(daysLeft(e.date))}</span></div>
+      <div class="pb-track"><div class="pb-fill ${u>=4?'warn':u<=2?'ok':''}" style="width:${pct}%"></div></div>
+    </div>`;
+  }).join('');
+
+  // Hours bars
+  const hEl=document.getElementById('hours-bars');
+  const maxH=Math.max(...upcoming.map(e=>recHoursPerDay(e)),1);
+  hEl.innerHTML=upcoming.slice(0,8).map(e=>{
+    const h=recHoursPerDay(e);
+    return`<div class="pb-wrap">
+      <div class="pb-label"><span style="display:flex;align-items:center;gap:5px"><span class="sdot" style="background:${colorFor(e)}"></span>${esc(e.name)}</span><span class="hour-badge">${h}h/day</span></div>
+      <div class="pb-track"><div class="pb-fill ${h>6?'warn':''}" style="width:${Math.round(h/Math.max(maxH,8)*100)}%"></div></div>
+    </div>`;
+  }).join('');
+
+  // Exam table
+  const tbody=document.getElementById('dash-exam-table');
+  if(!upcoming.length){tbody.innerHTML='<tr><td colspan="6" style="text-align:center;color:var(--text2)">No upcoming exams</td></tr>';return;}
+  tbody.innerHTML=upcoming.map(e=>{
+    const dl=daysLeft(e.date);
+    const h=recHoursPerDay(e);
+    return`<tr>
+      <td><span style="display:flex;align-items:center;gap:8px"><span class="sdot" style="background:${colorFor(e)}"></span><strong>${esc(e.name)}</strong></span></td>
+      <td style="white-space:nowrap">${fmtDate(e.date)}</td>
+      <td>${daysPill(dl)}</td>
+      <td><span class="stars" style="color:#f59e0b">${stars(e.priority)}</span> <span style="font-size:0.75rem;color:var(--text2)">${PRI_LABELS[e.priority]}</span></td>
+      <td><span class="hour-badge">${h}h</span></td>
+      <td>${dl<=3&&dl>=0?'<span class="conflict-badge">🚨 Critical</span>':dl<=7?'<span style="color:var(--warn);font-weight:700">⚡ Urgent</span>':'<span style="color:var(--success);font-weight:600">✓ On track</span>'}</td>
+    </tr>`;
+  }).join('');
+}
+
+// ===================================================
+// CONFLICT DETECTION
+// ===================================================
+function detectConflicts(){
+  const warnings=[];
+  const upcoming=exams.filter(e=>daysLeft(e.date)>=0).sort((a,b)=>daysLeft(a.date)-daysLeft(b.date));
+
+  // Same day
+  const byDate={};
+  upcoming.forEach(e=>{byDate[e.date]=(byDate[e.date]||[]);byDate[e.date].push(e)});
+  Object.entries(byDate).forEach(([d,es])=>{
+    if(es.length>1){
+      warnings.push({msg:`Exam Conflict on ${fmtDate(d)}`,sub:`${es.map(e=>e.name).join(' & ')} are on the same day!`});
+    }
+  });
+
+  // Within 2 days
+  for(let i=0;i<upcoming.length-1;i++){
+    const a=upcoming[i],b=upcoming[i+1];
+    const gap=daysLeft(b.date)-daysLeft(a.date);
+    if(gap>0&&gap<=2&&byDate[a.date]?.length===1&&byDate[b.date]?.length===1){
+      warnings.push({msg:`Back-to-back exams: ${a.name} → ${b.name}`,sub:`Only ${gap} day(s) between ${fmtDateShort(a.date)} and ${fmtDateShort(b.date)} — plan overlap carefully`});
+    }
+  }
+
+  // High total study load
+  const totalRec=upcoming.reduce((s,e)=>s+recHoursPerDay(e),0);
+  if(totalRec>8){
+    warnings.push({msg:`Study overload warning: ${totalRec.toFixed(1)}h/day recommended`,sub:'Total recommended hours exceed 8h/day. Consider spreading or reducing scope.'});
+  }
+
+  // Critical exam with no time
+  upcoming.filter(e=>daysLeft(e.date)<=2&&e.priority>=4).forEach(e=>{
+    warnings.push({msg:`🚨 HIGH-PRIORITY exam in ${daysLeft(e.date)} day(s): ${e.name}`,sub:`Priority ${e.priority}/5 — ${e.name} on ${fmtDate(e.date)} requires immediate focus!`});
+  });
+
+  return warnings;
+}
+
+// ===================================================
+// MATRIX
+// ===================================================
+function renderMatrix(){
+  const upcoming=exams.filter(e=>daysLeft(e.date)>=0).sort((a,b)=>b.priority-a.priority||daysLeft(a.date)-daysLeft(b.date));
+  // Q1: High urgency + High importance (≤14 days, priority 4-5)
+  // Q2: Low urgency + High importance (>14 days, priority 4-5)
+  // Q3: High urgency + Low importance (≤14 days, priority 1-3)
+  // Q4: Low urgency + Low importance (>14 days, priority 1-3)
+  const q1=upcoming.filter(e=>daysLeft(e.date)<=14&&e.priority>=4);
+  const q2=upcoming.filter(e=>daysLeft(e.date)>14&&e.priority>=4);
+  const q3=upcoming.filter(e=>daysLeft(e.date)<=14&&e.priority<=3);
+  const q4=upcoming.filter(e=>daysLeft(e.date)>14&&e.priority<=3);
+
+  function qItems(arr){
+    if(!arr.length) return '<div style="font-size:0.78rem;color:var(--text2);padding:4px 8px">None currently</div>';
+    return arr.map(e=>`<div class="q-item">
+      <span class="sdot" style="background:${colorFor(e)}"></span>
+      <span class="q-item-name">${esc(e.name)}</span>
+      <span style="font-size:0.72rem;color:var(--text2);white-space:nowrap">${daysLeft(e.date)}d</span>
+    </div>`).join('');
+  }
+
+  document.getElementById('matrix-grid').innerHTML=`
+    <div class="matrix-q q1">
+      <div class="q-header"><div class="q-dot" style="background:var(--q1b)"></div>Q1 · DO NOW</div>
+      ${qItems(q1)}
+    </div>
+    <div class="matrix-q q2">
+      <div class="q-header"><div class="q-dot" style="background:var(--q2b)"></div>Q2 · PLAN AHEAD</div>
+      ${qItems(q2)}
+    </div>
+    <div class="matrix-q q3">
+      <div class="q-header"><div class="q-dot" style="background:var(--q3b)"></div>Q3 · QUICK REVIEW</div>
+      ${qItems(q3)}
+    </div>
+    <div class="matrix-q q4">
+      <div class="q-header"><div class="q-dot" style="background:var(--q4b)"></div>Q4 · LIGHT TOUCH</div>
+      ${qItems(q4)}
+    </div>
+  `;
+
+  const actionEl=document.getElementById('matrix-action-plan');
+  if(!upcoming.length){actionEl.innerHTML='<div class="empty"><div class="empty-icon">🎯</div><h3>No exams yet</h3></div>';return;}
+  const actions=[
+    {q:'Q1 — Do Now',items:q1,desc:'Study intensively every day. These are urgent AND important.',color:'#ef4444',icon:'🚨'},
+    {q:'Q2 — Plan Ahead',items:q2,desc:'Schedule regular study blocks now to avoid last-minute panic.',color:'#f59e0b',icon:'📅'},
+    {q:'Q3 — Quick Review',items:q3,desc:'Allocate light review time. Don\'t neglect Q1 for these.',color:'#10b981',icon:'⚡'},
+    {q:'Q4 — Light Touch',items:q4,desc:'Minimal time needed. A quick pass closer to the date is enough.',color:'#94a3b8',icon:'🌿'},
+  ];
+  actionEl.innerHTML=actions.filter(a=>a.items.length).map(a=>`
+    <div style="display:flex;gap:12px;margin-bottom:12px;padding:12px;border-radius:10px;background:var(--surface2);border:1px solid var(--border)">
+      <div style="font-size:1.3rem">${a.icon}</div>
+      <div style="flex:1">
+        <div style="font-weight:800;color:${a.color};font-size:0.9rem">${a.q}</div>
+        <div style="font-size:0.78rem;color:var(--text2);margin:3px 0">${a.desc}</div>
+        <div style="display:flex;flex-wrap:wrap;gap:5px;margin-top:5px">${a.items.map(e=>`<span style="background:${colorFor(e)}20;border:1px solid ${colorFor(e)}50;color:${colorFor(e)};border-radius:6px;padding:2px 8px;font-size:0.75rem;font-weight:700">${esc(e.name)}</span>`).join('')}</div>
+      </div>
+    </div>`).join('');
+}
+
+// ===================================================
+// SCHEDULE
+// ===================================================
+function updateHoursLabel(){document.getElementById('hoursLabel').textContent=document.getElementById('dailyHours').value+'h'}
+function renderSchedule(){
+  const days=+document.getElementById('schedView').value;
+  const available=+document.getElementById('dailyHours').value;
+  const upcoming=exams.filter(e=>daysLeft(e.date)>=0).sort((a,b)=>b.priority-a.priority||daysLeft(a.date)-daysLeft(b.date));
+
+  if(!upcoming.length){
+    document.getElementById('schedule-area').innerHTML='<div class="empty"><div class="empty-icon">📋</div><h3>No exams to schedule</h3></div>';
+    renderWeeklyTable([],available);
+    return;
+  }
+
+  // Build day-by-day schedule
+  const schedDays=[];
+  const t=today();
+  for(let i=0;i<days;i++){
+    const d=new Date(t);d.setDate(t.getDate()+i);
+    const iso=d.toISOString().slice(0,10);
+    const examsToday=exams.filter(e=>e.date===iso);
+    // Which subjects to study today
+    const toStudy=upcoming.filter(e=>{
+      const dl=daysLeft(e.date)-i;
+      return dl>0 && dl<=(e.priority>=4?30:21);
+    });
+    if(!toStudy.length&&!examsToday.length) continue;
+
+    // Allocate time proportionally by urgency+priority
+    const total=toStudy.reduce((s,e)=>{
+      const dl=Math.max(1,daysLeft(e.date)-i);
+      return s+(e.priority*5/dl);
+    },0);
+    const tasks=toStudy.slice(0,5).map(e=>{
+      const dl=Math.max(1,daysLeft(e.date)-i);
+      const weight=(e.priority*5/dl)/Math.max(total,0.01);
+      const h=Math.max(0.5,Math.round(weight*available*2)/2);
+      return{...e,allocHours:h};
+    });
+
+    schedDays.push({date:d,iso,examsToday,tasks});
+  }
+
+  const el=document.getElementById('schedule-area');
+  if(!schedDays.length){el.innerHTML='<div class="empty"><div>No study days to show in this range</div></div>';return;}
+  el.innerHTML=schedDays.map(day=>{
+    const isToday=day.iso===today().toISOString().slice(0,10);
+    const dayName=day.date.toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric'});
+    const examBadges=day.examsToday.map(e=>`<span class="conflict-badge" style="background:${colorFor(e)}20;color:${colorFor(e)};border:1px solid ${colorFor(e)}40">📝 ${esc(e.name)} EXAM</span>`).join(' ');
+    const tasks=day.tasks.map(t=>`<div class="sched-task">
+      <span class="sched-color" style="background:${colorFor(t)}"></span>
+      <span class="sched-sub">${esc(t.name)}</span>
+      <span style="font-size:0.75rem;color:var(--text2)">${PRI_LABELS[t.priority]}</span>
+      <span class="sched-time">${t.allocHours}h</span>
+    </div>`).join('');
+    const totalH=day.tasks.reduce((s,t)=>s+t.allocHours,0);
+    return`<div class="sched-day" ${isToday?'style="border-color:var(--accent);border-width:2px"':''}>
+      <div class="sched-date">
+        ${isToday?'<span class="conflict-badge" style="background:var(--accent);color:#fff;border-color:var(--accent)">TODAY</span>':''}
+        ${dayName} ${examBadges}
+      </div>
+      ${tasks||'<div style="font-size:0.8rem;color:var(--text2)">Free / buffer day</div>'}
+      ${totalH?`<div style="margin-top:6px;font-size:0.78rem;color:var(--text2)">Total: <strong style="color:var(--accent)">${totalH}h</strong> of ${available}h available</div>`:''}
+    </div>`;
+  }).join('');
+
+  renderWeeklyTable(upcoming,available);
+}
+
+function renderWeeklyTable(upcoming,available){
+  const el=document.getElementById('weekly-table');
+  if(!upcoming.length){el.innerHTML='<tr><td colspan="9" style="text-align:center;color:var(--text2)">No exams</td></tr>';return;}
+  const days=['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
+  el.innerHTML=upcoming.slice(0,8).map(e=>{
+    const dl=Math.max(1,daysLeft(e.date));
+    const weeklyH=Math.min(Math.round((e.hours||20)/Math.max(dl/7,1)*10)/10,available*5);
+    const perDay=Math.round(weeklyH/5*10)/10;
+    return`<tr>
+      <td><span style="display:flex;align-items:center;gap:6px"><span class="sdot" style="background:${colorFor(e)}"></span><strong>${esc(e.name)}</strong></span></td>
+      <td class="hour-cell"><span class="hour-badge">${weeklyH}h</span></td>
+      ${days.map((_,i)=>`<td class="hour-cell" style="font-size:0.8rem">${i<5?perDay+'h':'<span style="color:var(--text2)">'+Math.round(perDay*0.5*10)/10+'h</span>'}</td>`).join('')}
+    </tr>`;
+  }).join('');
+}
+
+// ===================================================
+// CALENDAR
+// ===================================================
+function renderCalendar(){
+  if(calYear===undefined){const n=new Date();calYear=n.getFullYear();calMonth=n.getMonth();}
+  const firstDay=new Date(calYear,calMonth,1);
+  const lastDay=new Date(calYear,calMonth+1,0);
+  const startDow=firstDay.getDay();
+  document.getElementById('calTitle').textContent=firstDay.toLocaleDateString('en-US',{month:'long',year:'numeric'});
+
+  const todayIso=today().toISOString().slice(0,10);
+  // Build exam+study events map
+  const events={};
+  exams.forEach(e=>{
+    // Exam day
+    if(!events[e.date])events[e.date]=[];
+    events[e.date].push({type:'exam',name:e.name,color:colorFor(e)});
+    // Study sessions: mark the 14 days before exam
+    for(let d=1;d<=14;d++){
+      const dt=new Date(e.date+'T00:00:00');
+      dt.setDate(dt.getDate()-d);
+      const iso2=dt.toISOString().slice(0,10);
+      const dl=daysLeft(e.date);
+      if(d<=2){
+        if(!events[iso2])events[iso2]=[];
+        events[iso2].push({type:'review',name:e.name+' review',color:colorFor(e)});
+      } else if(d<=7){
+        if(!events[iso2])events[iso2]=[];
+        events[iso2].push({type:'study',name:e.name,color:colorFor(e)});
+      }
+    }
+  });
+
+  // De-duplicate by type+name per day
+  Object.keys(events).forEach(k=>{
+    const seen=new Set();
+    events[k]=events[k].filter(ev=>{
+      const key=ev.type+ev.name;
+      if(seen.has(key))return false;
+      seen.add(key);return true;
+    });
+  });
+
+  const totalCells=Math.ceil((startDow+lastDay.getDate())/7)*7;
+  let html='';
+  for(let i=0;i<totalCells;i++){
+    const dayNum=i-startDow+1;
+    const inMonth=dayNum>=1&&dayNum<=lastDay.getDate();
+    const d=new Date(calYear,calMonth,dayNum);
+    const iso=d.toISOString().slice(0,10);
+    const isToday=iso===todayIso;
+    const evts=events[iso]||[];
+    html+=`<div class="cal-day ${!inMonth?'other-month':''} ${isToday?'today':''}">
+      <div class="cal-date">${inMonth?dayNum:''}</div>
+      ${isToday?'<div class="cal-today-badge"></div>':''}
+      ${evts.slice(0,3).map(ev=>`<div class="cal-event cal-${ev.type}" style="${ev.type==='exam'?'border-left:3px solid '+ev.color:'border-left:2px solid '+ev.color+'80'}">${ev.type==='exam'?'📝':'ev.type==='review'?'🔁':'📖'} ${esc(ev.name)}</div>`).join('')}
+      ${evts.length>3?`<div style="font-size:0.65rem;color:var(--text2)">+${evts.length-3} more</div>`:''}
+    </div>`;
+  }
+  document.getElementById('calGrid').innerHTML=html;
+}
+function calPrev(){calMonth--;if(calMonth<0){calMonth=11;calYear--;}renderCalendar()}
+function calNext(){calMonth++;if(calMonth>11){calMonth=0;calYear++;}renderCalendar()}
+function calToday(){const n=new Date();calYear=n.getFullYear();calMonth=n.getMonth();renderCalendar()}
+
+// ===================================================
+// EXAMS LIST
+// ===================================================
+function renderExams(){
+  const sorted=[...exams].sort((a,b)=>daysLeft(a.date)-daysLeft(b.date));
+  const tbody=document.getElementById('exam-table');
+  const empty=document.getElementById('exam-empty');
+  if(!sorted.length){tbody.innerHTML='';empty.style.display='';return;}
+  empty.style.display='none';
+  tbody.innerHTML=sorted.map(e=>`<tr>
+    <td><span style="display:flex;align-items:center;gap:8px"><span class="sdot" style="background:${colorFor(e)}"></span><strong>${esc(e.name)}</strong></span>${e.notes?`<div style="font-size:0.74rem;color:var(--text2);margin-top:2px">${esc(e.notes.slice(0,60))}${e.notes.length>60?'...':''}</div>`:''}</td>
+    <td style="white-space:nowrap">${fmtDate(e.date)}</td>
+    <td>${daysPill(daysLeft(e.date))}</td>
+    <td><span class="stars">${stars(e.priority)}</span></td>
+    <td><span class="hour-badge">${recHoursPerDay(e)}h/day</span></td>
+    <td style="max-width:160px;font-size:0.78rem;color:var(--text2)">${esc(e.notes||'—')}</td>
+    <td style="white-space:nowrap">
+      <button class="btn-icon btn-sm" onclick="openAddModal('${e.id}')" title="Edit">✏️</button>
+      <button class="btn-icon btn-sm" onclick="deleteExam('${e.id}')" title="Delete">🗑</button>
+    </td>
+  </tr>`).join('');
+}
+
+// ===================================================
+// PRINT
+// ===================================================
+function doPrint(){
+  renderDashboard();renderSchedule();
+  setTimeout(()=>window.print(),200);
+}
+
+// ===================================================
+// EXPORT / IMPORT
+// ===================================================
+function doExport(){
+  if(!exams.length){toast('No data to export','error');return;}
+  const blob=new Blob([JSON.stringify({version:1,exported:new Date().toISOString(),exams},null,2)],{type:'application/json'});
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);
+  a.download=`revision-schedule-${new Date().toISOString().slice(0,10)}.json`;a.click();
+  toast('📤 Exported!','success');
+}
+function doImport(ev){
+  const file=ev.target.files[0];if(!file)return;
+  const r=new FileReader();
+  r.onload=function(e){
+    try{
+      const d=JSON.parse(e.target.result);
+      let imported=Array.isArray(d)?d:d.exams||[];
+      if(!imported.length)throw new Error('empty');
+      const ids=new Set(exams.map(x=>x.id));
+      let added=0;
+      imported.forEach(x=>{if(!ids.has(x.id)){exams.push(x);added++;}});
+      save();renderAll();
+      toast(`📥 Imported ${added} exams!`,'success');
+    }catch{toast('Invalid file','error');}
+  };
+  r.readAsText(file);ev.target.value='';
+}
+
+// ===================================================
+// TOAST
+// ===================================================
+function toast(msg,type='success'){
+  const t=document.getElementById('toast');
+  t.textContent=msg;t.className='show '+type;
+  setTimeout(()=>t.className='',2800);
+}
+
+// ===================================================
+// CLOSE ON OVERLAY CLICK
+// ===================================================
+document.getElementById('addModal').addEventListener('click',function(e){if(e.target===this)closeModal()});
+
+// ===================================================
+// INIT
+// ===================================================
+load();
+renderDashboard();
+
+// Set min date for exam date input
+document.getElementById('fDate').min=new Date().toISOString().slice(0,10);
+</script>
+</body>
+</html>
